@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Flatten PDF files into image-only PDFs in your browser. Files stay on your device.">
+  <meta name="description" content="Flatten PDF and DOCX files into image-only PDFs in your browser. Files stay on your device.">
   <title>Flat PDF Maker</title>
   <style>
     :root {
@@ -135,6 +135,7 @@
     .log .dim { color: #9eacc0; }
     .small { font-size: .82rem; }
     .file-input { display: none; }
+    #docx-stage { position: fixed; top: 0; left: -20000px; z-index: -1; width: max-content; }
     footer { padding: 0 0 24px; color: #657187; font-size: .82rem; line-height: 1.5; }
 
     @media (max-width: 640px) {
@@ -151,25 +152,25 @@
   <header>
     <div class="wrap">
       <h1>Flat PDF Maker</h1>
-      <p>Turn PDFs into image-only PDFs. Processing happens in your browser; your documents are not uploaded.</p>
+      <p>Turn PDFs and DOCX files into image-only PDFs. Processing happens in your browser; your documents are not uploaded.</p>
     </div>
   </header>
 
   <main class="wrap">
     <section class="card" aria-labelledby="files-title">
-      <h2 id="files-title">1. Choose PDF files</h2>
+      <h2 id="files-title">1. Choose PDF or DOCX files</h2>
       <div class="file-actions">
         <button id="add-files" type="button">Add files…</button>
         <button id="add-folder" type="button">Add folder…</button>
         <button id="remove-selected" type="button">Remove selected</button>
         <button id="clear-files" class="danger" type="button">Clear all</button>
       </div>
-      <input id="file-picker" class="file-input" type="file" accept=".pdf,application/pdf" multiple>
-      <input id="folder-picker" class="file-input" type="file" accept=".pdf,application/pdf" multiple webkitdirectory>
+      <input id="file-picker" class="file-input" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple>
+      <input id="folder-picker" class="file-input" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple webkitdirectory>
       <ul id="file-list" class="file-list" aria-live="polite"></ul>
-      <div id="drop-zone" class="drop-zone">Or drop PDF files here</div>
+      <div id="drop-zone" class="drop-zone">Or drop PDF / DOCX files here</div>
       <p id="file-count" class="hint">No files chosen yet.</p>
-      <p class="warning"><strong>Word files:</strong> this static browser version accepts PDFs only. DOC/DOCX conversion in the desktop app relies on Microsoft Word or LibreOffice; sending documents to an online converter would upload them.</p>
+      <p class="warning"><strong>DOCX support:</strong> DOCX files are rendered locally with a browser-based Word renderer. Fonts, automatic pagination and complex layouts can differ from Microsoft Word; legacy DOC files are not supported. For highest fidelity, use the desktop version with Word or LibreOffice.</p>
     </section>
 
     <section class="card" aria-labelledby="settings-title">
@@ -228,15 +229,19 @@
         <progress id="progress" max="100" value="0" aria-label="Conversion progress"></progress>
         <span id="status" class="status" role="status">Ready.</span>
       </div>
-      <div id="log" class="log" role="log" aria-live="polite">Checking PDF libraries…</div>
+      <div id="log" class="log" role="log" aria-live="polite">Checking document libraries…</div>
     </section>
   </main>
   <footer class="wrap">
-    This is a static, no-build-tool website (plain HTML, CSS and JavaScript). It loads PDF.js and jsPDF from CDNs when opened online. The selected files stay in the browser; the libraries are fetched from their CDNs. For a public deployment, use HTTPS and review/pin the library versions and hosting policy.
+    This is a static, no-build-tool website (plain HTML, CSS and JavaScript). It loads PDF.js, jsPDF, docx-preview, JSZip and html2canvas from CDNs when opened online. The selected files stay in the browser; the libraries are fetched from their CDNs. For a public deployment, use HTTPS and review/pin the library versions and hosting policy.
   </footer>
 
+    <div id="docx-stage" aria-hidden="true"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.6/dist/docx-preview.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script>
     (() => {
       "use strict";
@@ -306,8 +311,8 @@
           });
         }
         $("file-count").textContent = files.length
-          ? files.length + " PDF file" + (files.length === 1 ? "" : "s") + " ready."
-          : "No files chosen yet. Add PDFs or drop them into this page.";
+          ? files.length + " file" + (files.length === 1 ? "" : "s") + " ready."
+          : "No files chosen yet. Add PDFs / DOCX files or drop them into this page.";
         $("start").disabled = isRunning || files.length === 0;
         $("remove-selected").disabled = isRunning || files.length === 0;
         $("clear-files").disabled = isRunning || files.length === 0;
@@ -317,7 +322,7 @@
         let added = 0;
         let skipped = 0;
         for (const file of fileList) {
-          if (!file.name.toLowerCase().endsWith(".pdf")) {
+          if (!/\.(pdf|docx)$/i.test(file.name)) {
             skipped += 1;
             continue;
           }
@@ -329,8 +334,8 @@
           added += 1;
         }
         renderFiles();
-        if (added) log("Added " + added + " PDF file" + (added === 1 ? "." : "s."), "dim");
-        if (skipped) log("Skipped " + skipped + " non-PDF file" + (skipped === 1 ? "." : "s.") + " (PDF only).", "dim");
+        if (added) log("Added " + added + " document" + (added === 1 ? "." : "s."), "dim");
+        if (skipped) log("Skipped " + skipped + " unsupported file" + (skipped === 1 ? "." : "s.") + " (PDF and DOCX only).", "dim");
       }
 
       function setBusy(busy) {
@@ -510,6 +515,27 @@
         });
       }
 
+      async function getDocxMetadata(file) {
+        if (!$("keep-metadata").checked) return {};
+        const zip = await window.JSZip.loadAsync(file);
+        const entry = zip.file("docProps/core.xml");
+        if (!entry) return {};
+        const xml = new DOMParser().parseFromString(await entry.async("text"), "application/xml");
+        if (xml.querySelector("parsererror")) {
+          throw new Error("Could not read the DOCX metadata.");
+        }
+        const value = (namespace, name) => {
+          const element = xml.getElementsByTagNameNS(namespace, name)[0];
+          return element ? element.textContent || "" : "";
+        };
+        return {
+          Title: value("http://purl.org/dc/elements/1.1/", "title"),
+          Author: value("http://purl.org/dc/elements/1.1/", "creator"),
+          Subject: value("http://purl.org/dc/elements/1.1/", "subject"),
+          Keywords: value("http://schemas.openxmlformats.org/package/2006/metadata/core-properties", "keywords")
+        };
+      }
+
       function setMetadata(pdf, info) {
         const values = {};
         if ($("keep-metadata").checked) {
@@ -519,6 +545,20 @@
           values.keywords = info.Keywords || "";
         }
         pdf.setProperties(values);
+      }
+
+      async function encodeRenderedCanvas(canvas, dpi, encoding, texture) {
+        if (hasGrayPixels(canvas)) {
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          for (let i = 0; i < image.data.length; i += 4) {
+            const gray = Math.round(image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114);
+            image.data[i] = image.data[i + 1] = image.data[i + 2] = gray;
+          }
+          context.putImageData(image, 0, 0);
+        }
+        if (texture) applyTexture(canvas, dpi);
+        return encodeCanvas(canvas, encoding, texture);
       }
 
       async function renderPage(pdfDocument, pageNumber, dpi, encoding, texture) {
@@ -543,16 +583,7 @@
         context.fillStyle = "#fff";
         context.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: context, viewport, background: "rgb(255,255,255)" }).promise;
-        if (hasGrayPixels(canvas)) {
-          const image = context.getImageData(0, 0, canvas.width, canvas.height);
-          for (let i = 0; i < image.data.length; i += 4) {
-            const gray = Math.round(image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114);
-            image.data[i] = image.data[i + 1] = image.data[i + 2] = gray;
-          }
-          context.putImageData(image, 0, 0);
-        }
-        if (texture) applyTexture(canvas, scale * 72);
-        const encoded = await encodeCanvas(canvas, encoding, texture);
+        const encoded = await encodeRenderedCanvas(canvas, scale * 72, encoding, texture);
         const result = {
           data: encoded.data,
           format: encoded.format,
@@ -565,12 +596,86 @@
         return result;
       }
 
+      async function renderDocxPages(file) {
+        const stage = $("docx-stage");
+        stage.replaceChildren();
+        try {
+          await window.docx.renderAsync(file, stage, stage, {
+            breakPages: true,
+            ignoreLastRenderedPageBreak: false,
+            renderHeaders: true,
+            renderFooters: true,
+            renderFootnotes: true,
+            renderEndnotes: true,
+            useBase64URL: true
+          });
+          await document.fonts.ready;
+          const images = Array.from(stage.querySelectorAll("img"));
+          await Promise.all(images.map(image => {
+            if (image.complete) {
+              if (!image.naturalWidth) throw new Error("A DOCX image could not be loaded.");
+              return Promise.resolve();
+            }
+            return new Promise((resolve, reject) => {
+              image.addEventListener("load", resolve, { once: true });
+              image.addEventListener("error", () => reject(new Error("A DOCX image could not be loaded.")), { once: true });
+            });
+          }));
+          const wrapper = stage.querySelector(".docx-wrapper");
+          const pages = wrapper
+            ? Array.from(wrapper.children).filter(element => element.classList.contains("docx"))
+            : Array.from(stage.querySelectorAll(".docx"));
+          if (!pages.length) throw new Error("The DOCX renderer found no pages.");
+          return { stage, pages };
+        } catch (error) {
+          stage.replaceChildren();
+          throw error;
+        }
+      }
+
+      async function renderDocxPage(element, dpi, encoding, texture) {
+        const bounds = element.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) {
+          throw new Error("The DOCX renderer produced a page with no dimensions.");
+        }
+        let scale = dpi / 96;
+        let widthPx = bounds.width * scale;
+        let heightPx = bounds.height * scale;
+        if (Math.max(widthPx, heightPx) > 12000) {
+          scale *= 12000 / Math.max(widthPx, heightPx);
+          widthPx = bounds.width * scale;
+          heightPx = bounds.height * scale;
+        }
+        if (widthPx * heightPx > 50000000) {
+          scale *= Math.sqrt(50000000 / (widthPx * heightPx));
+        }
+        const canvas = await window.html2canvas(element, {
+          scale,
+          backgroundColor: "#ffffff",
+          logging: false,
+          useCORS: false,
+          allowTaint: false,
+          width: bounds.width,
+          height: bounds.height
+        });
+        const encoded = await encodeRenderedCanvas(canvas, scale * 96, encoding, texture);
+        const result = {
+          data: encoded.data,
+          format: encoded.format,
+          width: bounds.width * 0.75,
+          height: bounds.height * 0.75
+        };
+        canvas.width = 0;
+        canvas.height = 0;
+        return result;
+      }
+
       function safeSuffix() {
         return $("suffix").value.trim().replace(/[\\/:*?"<>|]/g, "");
       }
 
       function outputName(file) {
-        return file.name.replace(/\.pdf$/i, "") + safeSuffix() + ".pdf";
+        return file.name.replace(/\.(pdf|docx)$/i, "") + safeSuffix() + ".pdf";
       }
 
       async function saveToChosenFolder(blob, name) {
@@ -605,7 +710,20 @@
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       }
 
-      async function flattenFile(file, fileIndex, totalFiles) {
+      async function saveOutput(file, output) {
+        const blob = output.output("blob");
+        const name = outputName(file);
+        if (folderRadio.checked) {
+          if (!outputDirectory) throw new Error("Choose an output folder before starting.");
+          const savedName = await saveToChosenFolder(blob, name);
+          log("  Saved " + savedName + " (" + formatSize(blob.size) + ").", "ok");
+        } else {
+          downloadBlob(blob, name);
+          log("  Download started: " + name + " (" + formatSize(blob.size) + ").", "ok");
+        }
+      }
+
+      async function flattenPdfFile(file, fileIndex, totalFiles) {
         const pdfDocument = await getPdfDocument(file);
         try {
           const metadata = await getMetadata(pdfDocument);
@@ -634,30 +752,72 @@
 
           if (!output) throw new Error("The PDF contains no pages.");
           if (cancelRequested) throw new Error("Canceled by user.");
-          const blob = output.output("blob");
-          const name = outputName(file);
-          if (folderRadio.checked) {
-            if (!outputDirectory) throw new Error("Choose an output folder before starting.");
-            const savedName = await saveToChosenFolder(blob, name);
-            log("  Saved " + savedName + " (" + formatSize(blob.size) + ").", "ok");
-          } else {
-            downloadBlob(blob, name);
-            log("  Download started: " + name + " (" + formatSize(blob.size) + ").", "ok");
-          }
+          await saveOutput(file, output);
           return true;
         } finally {
           await pdfDocument.destroy();
         }
       }
 
+      async function flattenDocxFile(file, fileIndex, totalFiles) {
+        const { stage, pages } = await renderDocxPages(file);
+        try {
+          const metadata = await getDocxMetadata(file);
+          let output = null;
+          const dpi = Number($("quality").value);
+          const encoding = $("encoding").value;
+          const texture = $("texture").checked;
+
+          for (let i = 0; i < pages.length; i += 1) {
+            if (cancelRequested) throw new Error("Canceled by user.");
+            const page = await renderDocxPage(pages[i], dpi, encoding, texture);
+            if (!output) {
+              output = makePdfOptions(page.width, page.height);
+              setMetadata(output, metadata);
+            } else {
+              output.addPage([page.width, page.height]);
+            }
+            output.addImage(page.data, page.format, 0, 0, page.width, page.height, undefined, "FAST");
+            if ($("decoy").checked) addDecoyLayer(output, page.width, page.height);
+
+            const overall = ((fileIndex + (i + 1) / pages.length) / totalFiles) * 100;
+            progress.value = overall;
+            status.textContent = file.name + " — page " + (i + 1) + " of " + pages.length;
+            log("  DOCX page " + (i + 1) + " of " + pages.length + " rendered.", "dim");
+          }
+
+          if (!output) throw new Error("The DOCX contains no pages.");
+          if (cancelRequested) throw new Error("Canceled by user.");
+          await saveOutput(file, output);
+          return true;
+        } finally {
+          stage.replaceChildren();
+        }
+      }
+
+      function flattenFile(file, fileIndex, totalFiles) {
+        return /\.docx$/i.test(file.name)
+          ? flattenDocxFile(file, fileIndex, totalFiles)
+          : flattenPdfFile(file, fileIndex, totalFiles);
+      }
+
       async function start() {
         if (isRunning) return;
         if (!files.length) {
-          log("Add at least one PDF first.", "err");
+          log("Add at least one PDF or DOCX file first.", "err");
           return;
         }
-        if (!window.pdfjsLib || !window.jspdf || !window.jspdf.jsPDF) {
-          log("Required PDF libraries did not load. Check your internet connection and reload this page.", "err");
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          log("The PDF output library did not load. Check your internet connection and reload this page.", "err");
+          return;
+        }
+        if (files.some(file => /\.pdf$/i.test(file.name)) && !window.pdfjsLib) {
+          log("The PDF reader library did not load. Check your internet connection and reload this page.", "err");
+          return;
+        }
+        if (files.some(file => /\.docx$/i.test(file.name)) &&
+            (!window.docx || !window.docx.renderAsync || !window.html2canvas || !window.JSZip)) {
+          log("Required DOCX libraries did not load. Check your internet connection and reload this page.", "err");
           return;
         }
         if (folderRadio.checked && !outputDirectory) {
@@ -673,7 +833,7 @@
         let successful = 0;
         let failed = 0;
         const batch = files.slice();
-        log("Processing " + batch.length + " PDF file" + (batch.length === 1 ? "." : "s.") + " in this browser.", "dim");
+        log("Processing " + batch.length + " document" + (batch.length === 1 ? "." : "s.") + " in this browser.", "dim");
         try {
           for (let i = 0; i < batch.length; i += 1) {
             if (cancelRequested) break;
@@ -682,6 +842,10 @@
             try {
               if (await flattenFile(file, i, batch.length)) successful += 1;
             } catch (error) {
+              if (cancelRequested && error.message === "Canceled by user.") {
+                log("  Canceled.", "err");
+                break;
+              }
               failed += 1;
               log("  FAILED: " + (error && error.message ? error.message : String(error)), "err");
             }
@@ -764,10 +928,12 @@
         folderRadio.disabled = true;
       }
       renderFiles();
-      if (window.pdfjsLib && window.jspdf && window.jspdf.jsPDF) {
-        log("PDF libraries ready. Files are processed locally in this browser.", "ok");
+      if (window.jspdf && window.jspdf.jsPDF) log("PDF output library ready.", "ok");
+      else log("Could not load the PDF output library. Connect to the internet and reload.", "err");
+      if (window.docx && window.docx.renderAsync && window.html2canvas && window.JSZip) {
+        log("DOCX rendering libraries ready.", "ok");
       } else {
-        log("Could not load a required PDF library. Connect to the internet and reload.", "err");
+        log("DOCX rendering unavailable; its CDN libraries did not load.", "err");
       }
     })();
   </script>
