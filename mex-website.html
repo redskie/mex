@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Flatten PDF files into image-only PDFs in your browser. Files stay on your device.">
+  <title>Flat PDF Maker</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      color: #172033;
+      background: #f3f6fb;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; min-width: 320px; }
+
+    header {
+      padding: 28px 20px 24px;
+      color: #fff;
+      background: linear-gradient(120deg, #173b74, #2469a6);
+    }
+
+    .wrap { width: min(980px, 100% - 32px); margin: 0 auto; }
+    header .wrap { width: min(980px, 100% - 32px); }
+    h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.2rem); }
+    header p { margin: 8px 0 0; color: #e2efff; line-height: 1.5; }
+
+    main { padding: 22px 0 40px; }
+    .card {
+      margin: 0 0 16px;
+      padding: 18px;
+      border: 1px solid #dfe6f0;
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: 0 4px 16px rgba(28, 54, 91, .045);
+    }
+
+    h2 { margin: 0 0 14px; font-size: 1.05rem; }
+    .muted, .hint { color: #5c687b; font-size: .9rem; line-height: 1.5; }
+    .hint { margin: 9px 0 0; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    .row.spread { justify-content: space-between; }
+    button, select, input[type="text"], input[type="password"] {
+      min-height: 38px;
+      border: 1px solid #bac7d8;
+      border-radius: 7px;
+      background: #fff;
+      color: #172033;
+      font: inherit;
+    }
+
+    button { padding: 8px 13px; cursor: pointer; }
+    button:hover:not(:disabled) { background: #f1f6fc; border-color: #7d9bc1; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    button.primary { color: white; border-color: #1b5b9b; background: #1b5b9b; font-weight: 650; }
+    button.primary:hover:not(:disabled) { background: #134a82; }
+    button.danger { color: #9e2735; }
+    select, input[type="text"], input[type="password"] { width: 100%; padding: 7px 9px; }
+    input[type="checkbox"], input[type="radio"] { accent-color: #1b5b9b; }
+    .file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .file-list {
+      display: grid;
+      gap: 6px;
+      max-height: 210px;
+      overflow: auto;
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .file-list li {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      padding: 9px 10px;
+      border: 1px solid #e4e9f1;
+      border-radius: 7px;
+      background: #fbfcfe;
+    }
+
+    .file-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .file-meta { margin-left: auto; color: #6e7889; font-size: .82rem; white-space: nowrap; }
+    .empty { padding: 22px 12px; color: #748095; text-align: center; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+    .field label { display: block; margin: 0 0 6px; font-size: .9rem; font-weight: 600; }
+    .check { display: flex; gap: 9px; align-items: flex-start; margin: 10px 0; line-height: 1.45; }
+    .check input { margin-top: 4px; }
+    .output-options { display: flex; flex-wrap: wrap; gap: 18px; }
+    .output-options label { display: flex; align-items: center; gap: 7px; }
+    .password-field { max-width: 360px; margin-top: 14px; }
+    .warning {
+      margin: 14px 0 0;
+      padding: 11px 12px;
+      border-left: 3px solid #d39418;
+      border-radius: 4px;
+      background: #fff8e9;
+      color: #634917;
+      font-size: .87rem;
+      line-height: 1.5;
+    }
+
+    .drop-zone {
+      margin-top: 13px;
+      padding: 17px;
+      border: 1px dashed #9eb1ca;
+      border-radius: 8px;
+      color: #596a81;
+      text-align: center;
+    }
+    .drop-zone.dragging { border-color: #1b5b9b; background: #edf5ff; }
+    .status-line { display: flex; align-items: center; gap: 12px; }
+    progress { width: 100%; height: 12px; accent-color: #1b5b9b; }
+    .status { min-width: 170px; color: #47556b; font-size: .88rem; }
+    .log {
+      height: 170px;
+      overflow: auto;
+      margin: 12px 0 0;
+      padding: 11px;
+      border: 1px solid #e1e6ee;
+      border-radius: 7px;
+      background: #101927;
+      color: #dce5f1;
+      font: .82rem/1.5 Consolas, "Courier New", monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .log .ok { color: #7ce0a0; }
+    .log .err { color: #ff9a9a; }
+    .log .dim { color: #9eacc0; }
+    .small { font-size: .82rem; }
+    .file-input { display: none; }
+    footer { padding: 0 0 24px; color: #657187; font-size: .82rem; line-height: 1.5; }
+
+    @media (max-width: 640px) {
+      header { padding: 22px 0; }
+      .grid { grid-template-columns: 1fr; }
+      .file-meta { display: none; }
+      .status-line { align-items: stretch; flex-direction: column; gap: 5px; }
+      .status { min-width: 0; }
+      .card { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Flat PDF Maker</h1>
+      <p>Turn PDFs into image-only PDFs. Processing happens in your browser; your documents are not uploaded.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" aria-labelledby="files-title">
+      <h2 id="files-title">1. Choose PDF files</h2>
+      <div class="file-actions">
+        <button id="add-files" type="button">Add files…</button>
+        <button id="add-folder" type="button">Add folder…</button>
+        <button id="remove-selected" type="button">Remove selected</button>
+        <button id="clear-files" class="danger" type="button">Clear all</button>
+      </div>
+      <input id="file-picker" class="file-input" type="file" accept=".pdf,application/pdf" multiple>
+      <input id="folder-picker" class="file-input" type="file" accept=".pdf,application/pdf" multiple webkitdirectory>
+      <ul id="file-list" class="file-list" aria-live="polite"></ul>
+      <div id="drop-zone" class="drop-zone">Or drop PDF files here</div>
+      <p id="file-count" class="hint">No files chosen yet.</p>
+      <p class="warning"><strong>Word files:</strong> this static browser version accepts PDFs only. DOC/DOCX conversion in the desktop app relies on Microsoft Word or LibreOffice; sending documents to an online converter would upload them.</p>
+    </section>
+
+    <section class="card" aria-labelledby="settings-title">
+      <h2 id="settings-title">2. Settings</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="quality">Image quality</label>
+          <select id="quality">
+            <option value="150">Compact — 150 DPI</option>
+            <option value="200">Standard — 200 DPI</option>
+            <option value="300" selected>High — 300 DPI (recommended)</option>
+            <option value="400">Maximum — 400 DPI</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="encoding">Image encoding</label>
+          <select id="encoding">
+            <option value="smart" selected>Smart — balance quality and size</option>
+            <option value="png">Lossless PNG — larger</option>
+            <option value="jpeg">High-quality JPEG — smaller</option>
+          </select>
+        </div>
+      </div>
+      <label class="check"><input id="restrict" type="checkbox" checked><span><strong>Restrict PDF permissions</strong> — allow printing, restrict copying and editing in compliant PDF viewers.</span></label>
+      <label class="check"><input id="keep-metadata" type="checkbox"><span>Preserve source title, author, subject and keywords</span></label>
+      <label class="check"><input id="decoy" type="checkbox" checked><span>Invisible gibberish text layer — may discourage some automatic OCR; not a security or anti-copy guarantee.</span></label>
+      <label class="check"><input id="texture" type="checkbox"><span>Experimental anti-OCR texture — visibly adds noise and hatching to pages.</span></label>
+      <p class="hint">Flattening removes selectable source text. OCR can still recognize visible content; texture changes the page appearance and cannot guarantee OCR will fail. Screen readers cannot read the resulting image pages.</p>
+      <div class="password-field field">
+        <label for="open-password">Open password <span class="muted">(optional)</span></label>
+        <input id="open-password" type="password" autocomplete="new-password">
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="output-title">
+      <h2 id="output-title">3. Output</h2>
+      <div class="output-options">
+        <label><input type="radio" name="output" value="download" checked> Download each result</label>
+        <label><input type="radio" name="output" value="folder" id="folder-output"> Save to a chosen folder</label>
+      </div>
+      <p id="folder-note" class="hint">Folder saving is available in browsers that support the File System Access API and requires a secure website (HTTPS or localhost).</p>
+      <div class="field" style="max-width: 330px; margin-top: 13px">
+        <label for="suffix">Add to file name</label>
+        <input id="suffix" type="text" value="_flat" maxlength="80">
+      </div>
+      <p class="hint">Original files are never changed. The browser controls download location and may ask whether to allow multiple downloads.</p>
+    </section>
+
+    <section class="card" aria-label="Processing controls">
+      <div class="row">
+        <button id="start" class="primary" type="button">Make flat PDFs</button>
+        <button id="cancel" type="button" disabled>Cancel</button>
+        <button id="choose-folder" type="button" disabled>Choose output folder…</button>
+      </div>
+      <div class="status-line" style="margin-top: 13px">
+        <progress id="progress" max="100" value="0" aria-label="Conversion progress"></progress>
+        <span id="status" class="status" role="status">Ready.</span>
+      </div>
+      <div id="log" class="log" role="log" aria-live="polite">Checking PDF libraries…</div>
+    </section>
+  </main>
+  <footer class="wrap">
+    This is a static, no-build-tool website (plain HTML, CSS and JavaScript). It loads PDF.js and jsPDF from CDNs when opened online. The selected files stay in the browser; the libraries are fetched from their CDNs. For a public deployment, use HTTPS and review/pin the library versions and hosting policy.
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = id => document.getElementById(id);
+      const files = [];
+      let outputDirectory = null;
+      let isRunning = false;
+      let cancelRequested = false;
+
+      const list = $("file-list");
+      const logBox = $("log");
+      const progress = $("progress");
+      const status = $("status");
+      const folderRadio = $("folder-output");
+      const folderButton = $("choose-folder");
+      const supportsFolderAccess = typeof window.showDirectoryPicker === "function";
+
+      if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      }
+
+      function log(message, type) {
+        const line = document.createElement("div");
+        if (type) line.className = type;
+        line.textContent = message;
+        logBox.appendChild(line);
+        logBox.scrollTop = logBox.scrollHeight;
+      }
+
+      function formatSize(bytes) {
+        if (bytes < 1024) return bytes + " B";
+        const units = ["KB", "MB", "GB"];
+        let value = bytes / 1024;
+        let index = 0;
+        while (value >= 1024 && index < units.length - 1) {
+          value /= 1024;
+          index += 1;
+        }
+        return value.toFixed(1) + " " + units[index];
+      }
+
+      function renderFiles() {
+        list.replaceChildren();
+        if (!files.length) {
+          const empty = document.createElement("li");
+          empty.className = "empty";
+          empty.textContent = "No files added.";
+          list.appendChild(empty);
+        } else {
+          files.forEach((file, index) => {
+            const item = document.createElement("li");
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.dataset.index = String(index);
+            checkbox.setAttribute("aria-label", "Select " + file.name);
+            const name = document.createElement("span");
+            name.className = "file-name";
+            name.title = file.name;
+            name.textContent = file.name;
+            const size = document.createElement("span");
+            size.className = "file-meta";
+            size.textContent = formatSize(file.size);
+            item.append(checkbox, name, size);
+            list.appendChild(item);
+          });
+        }
+        $("file-count").textContent = files.length
+          ? files.length + " PDF file" + (files.length === 1 ? "" : "s") + " ready."
+          : "No files chosen yet. Add PDFs or drop them into this page.";
+        $("start").disabled = isRunning || files.length === 0;
+        $("remove-selected").disabled = isRunning || files.length === 0;
+        $("clear-files").disabled = isRunning || files.length === 0;
+      }
+
+      function addFiles(fileList) {
+        let added = 0;
+        let skipped = 0;
+        for (const file of fileList) {
+          if (!file.name.toLowerCase().endsWith(".pdf")) {
+            skipped += 1;
+            continue;
+          }
+          const key = [file.name, file.size, file.lastModified].join(":");
+          if (files.some(existing =>
+            [existing.name, existing.size, existing.lastModified].join(":") === key
+          )) continue;
+          files.push(file);
+          added += 1;
+        }
+        renderFiles();
+        if (added) log("Added " + added + " PDF file" + (added === 1 ? "." : "s."), "dim");
+        if (skipped) log("Skipped " + skipped + " non-PDF file" + (skipped === 1 ? "." : "s.") + " (PDF only).", "dim");
+      }
+
+      function setBusy(busy) {
+        isRunning = busy;
+        $("start").disabled = busy || !files.length;
+        $("add-files").disabled = busy;
+        $("add-folder").disabled = busy;
+        $("cancel").disabled = !busy;
+        folderButton.disabled = busy || !supportsFolderAccess;
+        $("quality").disabled = busy;
+        $("encoding").disabled = busy;
+        $("restrict").disabled = busy;
+        $("keep-metadata").disabled = busy;
+        $("decoy").disabled = busy;
+        $("texture").disabled = busy;
+        $("open-password").disabled = busy;
+        $("suffix").disabled = busy;
+        document.querySelectorAll('input[name="output"]').forEach(radio => radio.disabled = busy);
+        renderFiles();
+      }
+
+      function randomOwnerPassword() {
+        const bytes = new Uint8Array(24);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+      }
+
+      function makePdfOptions(pageWidth, pageHeight) {
+        const options = {
+          unit: "pt",
+          format: [pageWidth, pageHeight],
+          orientation: pageWidth > pageHeight ? "landscape" : "portrait",
+          compress: true,
+          putOnlyUsedFonts: true
+        };
+        if ($("restrict").checked || $("open-password").value) {
+          options.encryption = {
+            userPassword: $("open-password").value,
+            ownerPassword: randomOwnerPassword(),
+            userPermissions: $("restrict").checked
+              ? ["print"]
+              : ["print", "modify", "copy", "annot-forms"]
+          };
+        }
+        return new window.jspdf.jsPDF(options);
+      }
+
+      function getPdfDocument(file) {
+        return file.arrayBuffer().then(buffer => {
+          const data = new Uint8Array(buffer);
+          let password = "";
+          const tryPassword = async () => {
+            try {
+              const task = pdfjsLib.getDocument({ data, password });
+              return await task.promise;
+            } catch (error) {
+              const passwordError = error && (
+                error.name === "PasswordException" ||
+                error.code === pdfjsLib.PasswordResponses.NEED_PASSWORD ||
+                error.code === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD
+              );
+              if (!passwordError) throw error;
+              const message = password
+                ? "That password was not accepted. Try again:"
+                : "This PDF is password-protected. Enter its password:";
+              const next = window.prompt(message, "");
+              if (next === null) throw new Error("Password entry canceled.");
+              password = next;
+              return tryPassword();
+            }
+          };
+          return tryPassword();
+        });
+      }
+
+      function hasGrayPixels(canvas) {
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < data.length; i += 4) {
+          if (Math.abs(data[i] - data[i + 1]) > 2 || Math.abs(data[i + 1] - data[i + 2]) > 2) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function applyTexture(canvas, dpi) {
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        const image = context.getImageData(0, 0, canvas.width, canvas.height);
+        const pixels = image.data;
+        const period = Math.max(3, Math.round(5 * dpi / 300));
+        for (let y = 0; y < canvas.height; y += 1) {
+          for (let x = 0; x < canvas.width; x += 1) {
+            const offset = (y * canvas.width + x) * 4;
+            const noise = (Math.random() + Math.random() + Math.random() +
+              Math.random() + Math.random() + Math.random() - 3) * 25;
+            const hatch = ((x + y) % period === 0 || (x - y) % period === 0) ? 90 : 0;
+            const delta = noise - hatch;
+            pixels[offset] = Math.max(0, Math.min(255, pixels[offset] + delta));
+            pixels[offset + 1] = Math.max(0, Math.min(255, pixels[offset + 1] + delta));
+            pixels[offset + 2] = Math.max(0, Math.min(255, pixels[offset + 2] + delta));
+          }
+        }
+        context.putImageData(image, 0, 0);
+      }
+
+      function canvasBlob(canvas, type, quality) {
+        return new Promise((resolve, reject) => {
+          canvas.toBlob(blob => {
+            if (blob) resolve(blob);
+            else reject(new Error("The browser could not encode a page image."));
+          }, type, quality);
+        });
+      }
+
+      function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Could not read the encoded page image."));
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      async function encodeCanvas(canvas, encoding, texture) {
+        if (encoding === "png" && !texture) {
+          return { data: await blobToDataUrl(await canvasBlob(canvas, "image/png")), format: "PNG" };
+        }
+        if (encoding === "jpeg" || texture) {
+          return { data: await blobToDataUrl(await canvasBlob(canvas, "image/jpeg", 0.92)), format: "JPEG" };
+        }
+        const png = await canvasBlob(canvas, "image/png");
+        const jpeg = await canvasBlob(canvas, "image/jpeg", 0.92);
+        const chosen = png.size <= jpeg.size * 1.6 ? png : jpeg;
+        return {
+          data: await blobToDataUrl(chosen),
+          format: chosen === png ? "PNG" : "JPEG"
+        };
+      }
+
+      function addDecoyLayer(pdf, width, height) {
+        const state = pdf.GState ? new pdf.GState({ opacity: 0 }) : null;
+        if (!state || typeof pdf.setGState !== "function") {
+          throw new Error("This jsPDF version cannot add the optional invisible text layer.");
+        }
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(Math.min(9, Math.max(5, Math.min(width, height) / 35)));
+        pdf.setGState(state);
+        const consonants = "bcdfghjklmnprstvwz";
+        const vowels = "aeiou";
+        const word = () => {
+          let result = "";
+          const length = 2 + Math.floor(Math.random() * 8);
+          for (let i = 0; i < length; i += 1) {
+            const chars = i % 2 ? vowels : consonants;
+            result += chars[Math.floor(Math.random() * chars.length)];
+          }
+          return result;
+        };
+        const lineHeight = pdf.getFontSize() * 1.2;
+        for (let y = pdf.getFontSize() + 6; y < height - 4; y += lineHeight) {
+          let line = "";
+          while (true) {
+            const candidate = line ? line + " " + word() : word();
+            if (pdf.getTextWidth(candidate) > width - 12) break;
+            line = candidate;
+          }
+          if (line) pdf.text(line, 6, y);
+        }
+        pdf.setGState(new pdf.GState({ opacity: 1 }));
+      }
+
+      function getMetadata(document) {
+        return document.getMetadata().then(result => result.info || {}).catch(error => {
+          log("Metadata could not be read: " + error.message, "dim");
+          return {};
+        });
+      }
+
+      function setMetadata(pdf, info) {
+        const values = {};
+        if ($("keep-metadata").checked) {
+          values.title = info.Title || "";
+          values.author = info.Author || "";
+          values.subject = info.Subject || "";
+          values.keywords = info.Keywords || "";
+        }
+        pdf.setProperties(values);
+      }
+
+      async function renderPage(pdfDocument, pageNumber, dpi, encoding, texture) {
+        const page = await pdfDocument.getPage(pageNumber);
+        const pageSize = page.getViewport({ scale: 1 });
+        let scale = dpi / 72;
+        let widthPx = pageSize.width * scale;
+        let heightPx = pageSize.height * scale;
+        if (Math.max(widthPx, heightPx) > 12000) {
+          scale *= 12000 / Math.max(widthPx, heightPx);
+          widthPx = pageSize.width * scale;
+          heightPx = pageSize.height * scale;
+        }
+        if (widthPx * heightPx > 50000000) {
+          scale *= Math.sqrt(50000000 / (widthPx * heightPx));
+        }
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.ceil(viewport.width));
+        canvas.height = Math.max(1, Math.ceil(viewport.height));
+        const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: context, viewport, background: "rgb(255,255,255)" }).promise;
+        if (hasGrayPixels(canvas)) {
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          for (let i = 0; i < image.data.length; i += 4) {
+            const gray = Math.round(image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114);
+            image.data[i] = image.data[i + 1] = image.data[i + 2] = gray;
+          }
+          context.putImageData(image, 0, 0);
+        }
+        if (texture) applyTexture(canvas, scale * 72);
+        const encoded = await encodeCanvas(canvas, encoding, texture);
+        const result = {
+          data: encoded.data,
+          format: encoded.format,
+          width: pageSize.width,
+          height: pageSize.height
+        };
+        page.cleanup();
+        canvas.width = 0;
+        canvas.height = 0;
+        return result;
+      }
+
+      function safeSuffix() {
+        return $("suffix").value.trim().replace(/[\\/:*?"<>|]/g, "");
+      }
+
+      function outputName(file) {
+        return file.name.replace(/\.pdf$/i, "") + safeSuffix() + ".pdf";
+      }
+
+      async function saveToChosenFolder(blob, name) {
+        const stem = name.replace(/\.pdf$/i, "");
+        let candidate = name;
+        let index = 2;
+        while (true) {
+          try {
+            await outputDirectory.getFileHandle(candidate);
+            candidate = stem + "_" + index + ".pdf";
+            index += 1;
+          } catch (error) {
+            if (error.name !== "NotFoundError") throw error;
+            break;
+          }
+        }
+        const handle = await outputDirectory.getFileHandle(candidate, { create: true });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return candidate;
+      }
+
+      function downloadBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+
+      async function flattenFile(file, fileIndex, totalFiles) {
+        const pdfDocument = await getPdfDocument(file);
+        try {
+          const metadata = await getMetadata(pdfDocument);
+          let output = null;
+          const dpi = Number($("quality").value);
+          const encoding = $("encoding").value;
+          const texture = $("texture").checked;
+
+          for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
+            if (cancelRequested) throw new Error("Canceled by user.");
+            const page = await renderPage(pdfDocument, pageNumber, dpi, encoding, texture);
+            if (!output) {
+              output = makePdfOptions(page.width, page.height);
+              setMetadata(output, metadata);
+            } else {
+              output.addPage([page.width, page.height]);
+            }
+            output.addImage(page.data, page.format, 0, 0, page.width, page.height, undefined, "FAST");
+            if ($("decoy").checked) addDecoyLayer(output, page.width, page.height);
+
+            const overall = ((fileIndex + pageNumber / pdfDocument.numPages) / totalFiles) * 100;
+            progress.value = overall;
+            status.textContent = file.name + " — page " + pageNumber + " of " + pdfDocument.numPages;
+            log("  Page " + pageNumber + " of " + pdfDocument.numPages + " rendered.", "dim");
+          }
+
+          if (!output) throw new Error("The PDF contains no pages.");
+          if (cancelRequested) throw new Error("Canceled by user.");
+          const blob = output.output("blob");
+          const name = outputName(file);
+          if (folderRadio.checked) {
+            if (!outputDirectory) throw new Error("Choose an output folder before starting.");
+            const savedName = await saveToChosenFolder(blob, name);
+            log("  Saved " + savedName + " (" + formatSize(blob.size) + ").", "ok");
+          } else {
+            downloadBlob(blob, name);
+            log("  Download started: " + name + " (" + formatSize(blob.size) + ").", "ok");
+          }
+          return true;
+        } finally {
+          await pdfDocument.destroy();
+        }
+      }
+
+      async function start() {
+        if (isRunning) return;
+        if (!files.length) {
+          log("Add at least one PDF first.", "err");
+          return;
+        }
+        if (!window.pdfjsLib || !window.jspdf || !window.jspdf.jsPDF) {
+          log("Required PDF libraries did not load. Check your internet connection and reload this page.", "err");
+          return;
+        }
+        if (folderRadio.checked && !outputDirectory) {
+          log("Choose an output folder first.", "err");
+          return;
+        }
+
+        cancelRequested = false;
+        progress.value = 0;
+        logBox.replaceChildren();
+        setBusy(true);
+        status.textContent = "Working…";
+        let successful = 0;
+        let failed = 0;
+        const batch = files.slice();
+        log("Processing " + batch.length + " PDF file" + (batch.length === 1 ? "." : "s.") + " in this browser.", "dim");
+        try {
+          for (let i = 0; i < batch.length; i += 1) {
+            if (cancelRequested) break;
+            const file = batch[i];
+            log("[" + (i + 1) + "/" + batch.length + "] " + file.name);
+            try {
+              if (await flattenFile(file, i, batch.length)) successful += 1;
+            } catch (error) {
+              failed += 1;
+              log("  FAILED: " + (error && error.message ? error.message : String(error)), "err");
+            }
+          }
+        } finally {
+          setBusy(false);
+          if (cancelRequested) {
+            status.textContent = "Canceled: " + successful + " completed, " + failed + " failed.";
+            log("Canceled. The current file may be incomplete and was not saved.", "err");
+          } else {
+            status.textContent = "Finished: " + successful + " flattened, " + failed + " failed.";
+            log("Finished: " + successful + " flattened, " + failed + " failed.", failed ? "err" : "ok");
+            if (!failed) progress.value = 100;
+          }
+        }
+      }
+
+      $("add-files").addEventListener("click", () => $("file-picker").click());
+      $("add-folder").addEventListener("click", () => $("folder-picker").click());
+      $("file-picker").addEventListener("change", event => {
+        addFiles(event.target.files);
+        event.target.value = "";
+      });
+      $("folder-picker").addEventListener("change", event => {
+        addFiles(event.target.files);
+        event.target.value = "";
+      });
+      $("remove-selected").addEventListener("click", () => {
+        const selected = new Set(
+          Array.from(list.querySelectorAll("input:checked"), input => Number(input.dataset.index))
+        );
+        for (let i = files.length - 1; i >= 0; i -= 1) {
+          if (selected.has(i)) files.splice(i, 1);
+        }
+        renderFiles();
+      });
+      $("clear-files").addEventListener("click", () => {
+        files.length = 0;
+        renderFiles();
+      });
+      $("start").addEventListener("click", start);
+      $("cancel").addEventListener("click", () => {
+        cancelRequested = true;
+        status.textContent = "Canceling after the current page…";
+        $("cancel").disabled = true;
+      });
+      $("choose-folder").addEventListener("click", async () => {
+        try {
+          outputDirectory = await window.showDirectoryPicker({ mode: "readwrite" });
+          $("folder-note").textContent = "Output folder: " + outputDirectory.name;
+          folderRadio.checked = true;
+        } catch (error) {
+          if (error.name !== "AbortError") log("Could not open the output folder: " + error.message, "err");
+        }
+      });
+      folderRadio.addEventListener("change", () => {
+        folderButton.disabled = !supportsFolderAccess || isRunning;
+      });
+      document.querySelectorAll('input[name="output"]').forEach(radio => {
+        radio.addEventListener("change", () => {
+          folderButton.disabled = !folderRadio.checked || !supportsFolderAccess || isRunning;
+        });
+      });
+
+      const dropZone = $("drop-zone");
+      ["dragenter", "dragover"].forEach(name => dropZone.addEventListener(name, event => {
+        event.preventDefault();
+        dropZone.classList.add("dragging");
+      }));
+      ["dragleave", "drop"].forEach(name => dropZone.addEventListener(name, event => {
+        event.preventDefault();
+        dropZone.classList.remove("dragging");
+      }));
+      dropZone.addEventListener("drop", event => addFiles(event.dataTransfer.files));
+
+      $("start").disabled = true;
+      folderButton.disabled = !supportsFolderAccess;
+      if (!supportsFolderAccess) {
+        $("folder-note").textContent = "Your browser does not support direct folder saving; use Download each result.";
+        folderRadio.disabled = true;
+      }
+      renderFiles();
+      if (window.pdfjsLib && window.jspdf && window.jspdf.jsPDF) {
+        log("PDF libraries ready. Files are processed locally in this browser.", "ok");
+      } else {
+        log("Could not load a required PDF library. Connect to the internet and reload.", "err");
+      }
+    })();
+  </script>
+</body>
+</html>
